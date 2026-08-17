@@ -244,14 +244,18 @@ pub fn displayRealized(self: *const OpenGL) void {
     _ = self;
 
     switch (apprt.runtime) {
-        apprt.gtk => prepareContext(null) catch |err| {
+        // cmux fork: the embedded apprt renders into a caller-owned GtkGLArea
+        // just like the gtk apprt does, so when the embedder's GL context is
+        // recreated it needs the same GLAD reload. The embedder is required to
+        // have made its context current before calling this.
+        apprt.gtk, apprt.embedded => prepareContext(null) catch |err| {
             log.warn(
                 "Error preparing GL context in displayRealized, err={}",
                 .{err},
             );
         },
 
-        else => @compileError("only GTK should be calling displayRealized"),
+        else => @compileError("only GTK and embedded should be calling displayRealized"),
     }
 }
 

@@ -870,6 +870,36 @@ pub const Surface = struct {
         self.core_surface.renderer_thread.renderNow();
     }
 
+    /// Notify the renderer that the embedder's display (GL context) has been
+    /// realized, so it can reinitialize its shaders and swap chain. This
+    /// mirrors the gtk apprt's `glareaRealize`; see `displayUnrealized` for
+    /// when this is required.
+    ///
+    /// The caller MUST have made its GL context current before calling this.
+    pub fn displayRealized(self: *Surface) void {
+        self.core_surface.renderer.displayRealized() catch |err| {
+            log.err("error in display realized err={}", .{err});
+            return;
+        };
+
+        self.core_surface.refreshCallback() catch |err| {
+            log.err("error in refresh callback err={}", .{err});
+            return;
+        };
+    }
+
+    /// Notify the renderer that the embedder's display (GL context) is going
+    /// away so it can release its GPU resources. This must be called whenever
+    /// the embedder tears down the GL context it passed in at surface
+    /// creation -- widget reparenting, splitting, or moving the window between
+    /// displays -- and must be paired with a later `displayRealized`.
+    ///
+    /// The caller MUST have made its GL context current before calling this,
+    /// otherwise the resources this frees will leak instead.
+    pub fn displayUnrealized(self: *Surface) void {
+        self.core_surface.renderer.displayUnrealized();
+    }
+
     pub fn updateContentScale(self: *Surface, x: f64, y: f64) void {
         // We are an embedded API so the caller can send us all sorts of
         // garbage. We want to make sure that the float values are valid
@@ -1826,6 +1856,21 @@ pub const CAPI = struct {
     /// Perform a full render cycle synchronously from the calling thread.
     export fn ghostty_surface_render_now(surface: *Surface) void {
         surface.renderNow();
+    }
+
+    /// Tell the surface that the embedder's display (GL context) has been
+    /// realized and the renderer should reinitialize its GPU resources.
+    /// The embedder's GL context must be current when this is called.
+    export fn ghostty_surface_display_realized(surface: *Surface) void {
+        surface.displayRealized();
+    }
+
+    /// Tell the surface that the embedder's display (GL context) is going away
+    /// and the renderer should release its GPU resources. Must be paired with
+    /// a later ghostty_surface_display_realized. The embedder's GL context must
+    /// be current when this is called.
+    export fn ghostty_surface_display_unrealized(surface: *Surface) void {
+        surface.displayUnrealized();
     }
 
     /// Update the size of a surface. This will trigger resize notifications
